@@ -5,7 +5,7 @@ OneDrive sync status in the [Omarchy](https://omarchy.org) bar, for the
 optional opener that sends OneDrive Office files to Excel, Word and PowerPoint
 for the web.
 
-<img src="docs/panel.png" alt="The OneDrive panel open under its bar icon" width="380">
+<img src="preview.png" alt="The OneDrive panel open under its bar icon" width="380">
 
 ## Bar widget
 
@@ -40,6 +40,13 @@ panel, `R` refreshes and the arrow keys and Enter move through it. IPC:
   (`systemctl --user enable --now onedrive`). The widget reads the
   `monitor-status.json` file that 2.5 writes.
 - `python3`
+- Tested on Omarchy 4.6
+
+The widget changes nothing on install: no config files, default apps or
+services. The power switch and **Restart service** run
+`systemctl --user start|stop|restart onedrive.service`, and only when you use
+them. The optional Office opener below changes your default apps for Office
+files, and only when you run its installer.
 
 ### Install
 
@@ -47,8 +54,22 @@ panel, `R` refreshes and the arrow keys and Enter move through it. IPC:
 omarchy plugin add https://github.com/jonkristjan/omarchy-onedrive.git --enable
 ```
 
-`omarchy plugin update jonkristjan.onedrive` pulls new versions;
-`omarchy plugin remove jonkristjan.onedrive` removes it.
+`omarchy plugin update jonkristjan.onedrive` pulls new versions.
+
+### Remove
+
+If you installed the Office opener, undo it first (its links point into the
+plugin folder):
+
+```bash
+~/.config/omarchy/plugins/jonkristjan.onedrive/install-office-opener.sh --uninstall
+```
+
+Then remove the plugin:
+
+```bash
+omarchy plugin remove jonkristjan.onedrive
+```
 
 **Open OneDrive web app** focuses or launches an Omarchy web app for OneDrive
 if you made one (Omarchy menu → Install → Web App, with a OneDrive URL such as
@@ -59,6 +80,10 @@ if you made one (Omarchy menu → Install → Web App, with a OneDrive URL such 
 Double-click an `.xlsx`, `.docx` or `.pptx` (and the older and macro formats)
 in your OneDrive folder and it opens in Excel, Word or PowerPoint for the web,
 ready to edit, instead of a local copy in LibreOffice.
+
+It needs `omarchy-launch-webapp` (part of Omarchy), `xdg-mime` and
+`update-desktop-database` (xdg-utils, desktop-file-utils), and LibreOffice as the
+fallback for files it can't open on the web.
 
 ```bash
 ~/.config/omarchy/plugins/jonkristjan.onedrive/install-office-opener.sh
@@ -128,6 +153,7 @@ on save; the shell caches `Model.js` until `omarchy restart shell`.
 | `Model.js` | Formatting: states and glyphs, times, sizes, counts |
 | `status.py` | The JSON snapshot |
 | `office/` | `onedrive-office-open` and its desktop entry |
+| `preview.png` | The marketplace and README screenshot (sample data) |
 | `install-office-opener.sh` | Installs or removes the Office opener |
 
 ## License

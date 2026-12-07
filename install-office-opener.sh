@@ -2,7 +2,7 @@
 # Make OneDrive Office files open in the Office web apps.
 #
 #   ./install-office-opener.sh              link the opener and make it the default for Office files
-#   ./install-office-opener.sh --uninstall  put the previous defaults back and remove the links
+#   ./install-office-opener.sh --uninstall  put back defaults the opener still holds and remove its links
 #
 # Links (not copies) point into this checkout, so `omarchy plugin update`
 # updates the opener too.
@@ -32,14 +32,39 @@ TYPES=(
 
 MIMEAPPS="${XDG_CONFIG_HOME:-$HOME/.config}/mimeapps.list"
 
-# The first desktop id listed for a type under [Default Applications], or "".
+# The full desktop id list for a type under [Default Applications], or "".
 explicit_default() {
   [[ -f $MIMEAPPS ]] || return 0
   awk -v type="$1" '
     /^\[/ { section = $0; next }
     section == "[Default Applications]" && index($0, type "=") == 1 {
-      value = substr($0, length(type) + 2); sub(/;.*/, "", value); print value; exit
+      print substr($0, length(type) + 2); exit
     }' "$MIMEAPPS"
+}
+
+# Drop our id from a ;-separated desktop id list.
+without_ours() {
+  local id out=""
+  local IFS=';'
+  for id in $1; do
+    [[ -n $id && $id != "$DESKTOP" ]] && out+="$id;"
+  done
+  printf '%s' "$out"
+}
+
+# A link at $1 that this checkout made (it points into $DIR/office).
+ours_link() {
+  [[ -L $1 && $(readlink "$1") == "$DIR/office/"* ]]
+}
+
+# Link $2 -> $1 unless something else already lives at $2.
+link() {
+  # A link to the opener in another checkout (the plugin moved) is ours too.
+  if [[ -e $2 || -L $2 ]] && [[ $(readlink "$2" 2>/dev/null) != */office/"${1##*/}" ]]; then
+    echo "Not replacing $2: it is not a link this installer made. Move it aside and run again." >&2
+    exit 1
+  fi
+  ln -sfn "$1" "$2"
 }
 
 install() {
@@ -50,19 +75,17 @@ install() {
 
   mkdir -p "$BIN" "$APPS" "$STATE"
 
-  # Remember the defaults set explicitly in mimeapps.list, once, so --uninstall
-  # can restore them. Not `xdg-mime query default`: for a type with no default
-  # it reports a guess, and restoring that would pin an app nobody chose.
+  # Remember the default lists set explicitly in mimeapps.list, once, so
+  # --uninstall can restore them. Not `xdg-mime query default`: for a type with
+  # no default it reports a guess, and restoring that would pin an app nobody chose.
   if [[ ! -f $SAVED ]]; then
     for type in "${TYPES[@]}"; do
-      previous=$(explicit_default "$type")
-      [[ $previous == "$DESKTOP" ]] && previous=""
-      echo "$type=$previous"
+      echo "$type=$(without_ours "$(explicit_default "$type")")"
     done >"$SAVED"
   fi
 
-  ln -sfn "$DIR/office/onedrive-office-open" "$BIN/onedrive-office-open"
-  ln -sfn "$DIR/office/$DESKTOP" "$APPS/$DESKTOP"
+  link "$DIR/office/onedrive-office-open" "$BIN/onedrive-office-open"
+  link "$DIR/office/$DESKTOP" "$APPS/$DESKTOP"
   update-desktop-database "$APPS" 2>/dev/null || true
 
   xdg-mime default "$DESKTOP" "${TYPES[@]}"
@@ -70,20 +93,55 @@ install() {
   echo "Undo with: $0 --uninstall"
 }
 
+# Rewrite mimeapps.list without us. For a type whose default is still the
+# opener, put back the list saved at install; a type whose default was changed
+# since keeps that choice. Our id is taken out of every other list, and a list
+# left empty is dropped. Lines that never mentioned us are left as they are.
+restore_mimeapps() {
+  [[ -f $MIMEAPPS ]] || return 0
+  local tmp
+  tmp=$(mktemp)
+  awk -v ours="$DESKTOP" -v saved="$SAVED" '
+    BEGIN {
+      while ((getline line < saved) > 0) {
+        i = index(line, "=")
+        if (i > 1) previous[substr(line, 1, i - 1)] = substr(line, i + 1)
+      }
+    }
+    /^\[/ { section = $0; print; next }
+    (section == "[Default Applications]" || section == "[Added Associations]") && index($0, "=") > 1 {
+      i = index($0, "="); type = substr($0, 1, i - 1); value = substr($0, i + 1)
+      n = split(value, ids, ";"); first = ""; mentioned = 0; kept = ""
+      for (k = 1; k <= n; k++) {
+        if (ids[k] == "") continue
+        if (first == "") first = ids[k]
+        if (ids[k] == ours) mentioned = 1; else kept = kept ids[k] ";"
+      }
+      if (!mentioned) { print; next }
+      if (section == "[Default Applications]" && first == ours && previous[type] != "") {
+        print type "=" previous[type]; next
+      }
+      if (kept == "") next
+      if (value !~ /;$/) sub(/;$/, "", kept)
+      print type "=" kept
+      next
+    }
+    { print }' "$MIMEAPPS" >"$tmp"
+  # Write through, so a mimeapps.list that is a link (dotfiles) stays a link.
+  cat "$tmp" >"$MIMEAPPS"
+  rm -f "$tmp"
+}
+
 uninstall() {
-  # Drop our default for every type, then put back what was there before.
-  # --follow-symlinks keeps a mimeapps.list that is a link (dotfiles) a link.
-  [[ -f $MIMEAPPS ]] && sed --follow-symlinks -i "/=${DESKTOP//./\\.}\$/d" "$MIMEAPPS"
-  if [[ -f $SAVED ]]; then
-    while IFS='=' read -r type previous; do
-      if [[ -n $previous && $previous != "$DESKTOP" ]]; then
-        xdg-mime default "$previous" "$type"
-      fi
-    done <"$SAVED"
-    rm -f "$SAVED"
-  fi
-  [[ -L $BIN/onedrive-office-open ]] && rm -f "$BIN/onedrive-office-open"
-  [[ -L $APPS/$DESKTOP ]] && rm -f "$APPS/$DESKTOP"
+  restore_mimeapps
+  rm -f "$SAVED"
+  for path in "$BIN/onedrive-office-open" "$APPS/$DESKTOP"; do
+    if ours_link "$path"; then
+      rm -f "$path"
+    elif [[ -e $path || -L $path ]]; then
+      echo "Left $path alone: it is not a link into this checkout." >&2
+    fi
+  done
   update-desktop-database "$APPS" 2>/dev/null || true
   rm -rf "${XDG_CACHE_HOME:-$HOME/.cache}/onedrive-office"
   echo "Removed. Office files open with their previous apps again."

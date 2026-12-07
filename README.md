@@ -94,7 +94,8 @@ folder (following symlinks into it), asks the client for the file's web link
 with `onedrive --get-file-link` (read-only, using the client's own sign-in; no
 sharing link is created), and opens that link with `omarchy-launch-webapp`. The
 first open of a file takes a few seconds and shows a notification; the link is
-then cached in `~/.cache/onedrive-office/`, so later opens are immediate.
+then cached in `~/.cache/onedrive-office/` (readable only by you), so later
+opens are immediate.
 
 Files outside OneDrive, not uploaded yet, or opened while offline go to
 LibreOffice with a notification saying why. LibreOffice stays under Open With.
@@ -104,7 +105,11 @@ link with `onedrive-office-open --refresh <file>`.
 The installer links (not copies) the opener into `~/.local/bin` and
 `~/.local/share/applications`, so `omarchy plugin update` updates it too. It
 makes the opener the default for the Office types with `xdg-mime` and saves the
-defaults you had set. Undo it with:
+defaults you had set. It won't replace a file or link at those paths that it
+didn't make. Uninstalling puts your saved defaults back only for types the
+opener is still the default for (a default you picked since is kept), takes the
+opener out of every association list, and removes only its own links. Undo it
+with:
 
 ```bash
 ~/.config/omarchy/plugins/jonkristjan.onedrive/install-office-opener.sh --uninstall

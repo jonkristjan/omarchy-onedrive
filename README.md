@@ -5,6 +5,8 @@ OneDrive sync status in the [Omarchy](https://omarchy.org) bar, for the
 optional opener that sends OneDrive Office files to Excel, Word and PowerPoint
 for the web.
 
+Listed on the [Omarchy plugin marketplace](https://plugins.omarchy.org/plugin.html?id=jonkristjan.onedrive).
+
 <img src="preview.png" alt="The OneDrive panel open under its bar icon" width="380">
 
 ## Bar widget
@@ -49,6 +51,9 @@ them. The optional Office opener below changes your default apps for Office
 files, and only when you run its installer.
 
 ### Install
+
+Install it from its [marketplace page](https://plugins.omarchy.org/plugin.html?id=jonkristjan.onedrive),
+or from the terminal:
 
 ```bash
 omarchy plugin add https://github.com/jonkristjan/omarchy-onedrive.git --enable

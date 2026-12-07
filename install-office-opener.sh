@@ -93,14 +93,11 @@ install() {
   echo "Undo with: $0 --uninstall"
 }
 
-# Rewrite mimeapps.list without us. For a type whose default is still the
+# Print mimeapps.list ($1) without us. For a type whose default is still the
 # opener, put back the list saved at install; a type whose default was changed
 # since keeps that choice. Our id is taken out of every other list, and a list
 # left empty is dropped. Lines that never mentioned us are left as they are.
-restore_mimeapps() {
-  [[ -f $MIMEAPPS ]] || return 0
-  local tmp
-  tmp=$(mktemp)
+without_opener() {
   awk -v ours="$DESKTOP" -v saved="$SAVED" '
     BEGIN {
       while ((getline line < saved) > 0) {
@@ -126,10 +123,35 @@ restore_mimeapps() {
       print type "=" kept
       next
     }
-    { print }' "$MIMEAPPS" >"$tmp"
-  # Write through, so a mimeapps.list that is a link (dotfiles) stays a link.
-  cat "$tmp" >"$MIMEAPPS"
-  rm -f "$tmp"
+    { print }' "$1"
+}
+
+# Replace mimeapps.list atomically: stage the new file beside the real one
+# (following a dotfiles symlink, which stays a link), with the same mode, and
+# rename it over the target only if the target still matches what was read.
+# If something else edits the file meanwhile, start again from its new content.
+restore_mimeapps() {
+  [[ -f $MIMEAPPS ]] || return 0
+  local target snapshot staged attempt
+  target=$(readlink -f -- "$MIMEAPPS")
+  for attempt in 1 2 3; do
+    snapshot=$(mktemp)
+    staged=$(mktemp "$(dirname -- "$target")/.${target##*/}.XXXXXX")
+    trap 'rm -f -- "$snapshot" "$staged"' EXIT
+    cp -- "$target" "$snapshot"
+    without_opener "$snapshot" >"$staged"
+    chmod --reference="$target" -- "$staged"
+    if cmp -s -- "$snapshot" "$target"; then
+      mv -f -- "$staged" "$target"
+      rm -f -- "$snapshot"
+      trap - EXIT
+      return 0
+    fi
+    rm -f -- "$snapshot" "$staged"
+    trap - EXIT
+  done
+  echo "$MIMEAPPS kept changing while this ran; left it untouched. Run --uninstall again." >&2
+  exit 1
 }
 
 uninstall() {
